@@ -6,155 +6,316 @@
 <title>Coverless Photo Steganography</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
-/* VOICE everyday explainer of a research method, plain and exact
-   IDEA a photographer's contact sheet: film strips of frames, grease-pencil marks on the bad ones
-   PICTURE the live film strip of photos that spell the typed message, bits printed under each frame
-   COLOUR photo-paper white, film black band edge to edge, grease-pencil red for failures and selection
-   TYPE Barlow Condensed (film-box lettering) + Barlow, Plex Mono only for bits and messages
-   LAYOUT title and input across the top, full-width strip beneath; attacks: chooser beside a sticky result; phone stacks */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f0f0f);--ink:light-dark(#141414,#ededed);--mute:light-dark(#595959,#a6a6a6);--line:light-dark(#e3e3e3,#2b2b2b);--film:light-dark(#151515,#000);--red:light-dark(#c8261a,#ff5c47);--chip:light-dark(#f4f4f4,#1b1b1b)}
-:root[data-theme=light]{color-scheme:light}
-:root[data-theme=dark]{color-scheme:dark}
+/* VOICE quiet, technical and exact: a research demo dressed as a security product page (the user's reference)
+   IDEA an ASCII terminal: white type on black, even the photo is drawn in characters
+   PICTURE a sphere of ASCII characters rendering the photo that carries the message, over a giant outlined STEGO
+   COLOUR black ground, white ink, greys for second lines and rules; diagonal hatching, never colour, marks failures
+   TYPE JetBrains Mono only: 800 uppercase titles in two tones, 400 text, tracked capitals for labels
+   LAYOUT nav; title and controls left, sphere right over the outline word; photo grid; thin-ruled panels; phone: title, sphere, controls */
+:root{color-scheme:dark;--bg:#000;--panel:#060606;--ink:#f2f2f2;--mute:#8e8e8e;--dim:#7a7a7a;--line:#222;--line2:#3a3a3a;--hatch:repeating-linear-gradient(135deg,#2a2a2a 0 2px,transparent 2px 7px)}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
-.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
-.wrap{max-width:1240px;margin:0 auto}
-h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;letter-spacing:-.01em;text-wrap:balance;margin:0}
-h1{font-size:clamp(34px,5vw,52px)}
-h2{font-size:clamp(28px,3.4vw,40px)}
-h3{font:600 17px/1.3 Barlow,sans-serif;margin:0 0 8px}
-p{margin:0}
-.lede{font-size:17px;max-width:62ch;margin-top:10px;color:var(--mute)}
-.lede b{color:var(--ink);font-weight:600}
-.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
-.top{padding-bottom:22px}
-.in{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;margin-top:22px}
-label{display:block;font-weight:600;font-size:15px;margin-bottom:6px}
-#msg{font:500 18px "IBM Plex Mono",monospace;width:min(100%,520px);padding:11px 14px;border:2px solid var(--ink);border-radius:4px;background:var(--bg);color:var(--ink)}
-#msg:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
-.stats{font-size:15px;color:var(--mute);padding-bottom:12px}
-.stats b{color:var(--ink)}
-.warn{color:var(--red);font-weight:600}
-.film{background:var(--film);color:#f0f0f0;position:relative;padding:30px max(5vw,16px)}
-.film::before,.film::after{content:"";position:absolute;left:0;right:0;height:9px;background:repeating-linear-gradient(90deg,transparent 0 10px,var(--bg) 10px 22px,transparent 22px 30px)}
-.film::before{top:10px}
-.film::after{bottom:10px}
-.strip{display:flex;flex-wrap:wrap;gap:16px 12px;max-width:1240px;margin:0 auto;min-height:150px}
-.fr{width:clamp(104px,12vw,150px)}
-.ph{aspect-ratio:4/3;background-color:#222;background-repeat:no-repeat;outline:1px solid #2e2e2e}
-.cap{display:flex;justify-content:space-between;gap:6px;font:12.5px/1.3 "IBM Plex Mono",monospace;margin-top:6px;color:#bdbdbd}
-.cap b{color:#fff;font-weight:500}
-.cap .no{color:#9a9a9a}
-.fr.bad .ph{outline:3px solid #ff5c47;outline-offset:-3px}
-.fr.bad .cap b{color:#ff8a78}
-.note{font-size:14px;color:var(--mute);margin-top:12px}
-.att{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px 40px;align-items:start;margin-top:22px}
-.suite{margin-bottom:18px}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chips button{font:500 15px Barlow,sans-serif;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:4px;background:var(--chip);color:var(--ink);cursor:pointer;display:flex;gap:8px;align-items:center;text-align:left}
-.chips button:hover{border-color:var(--mute)}
-.chips button[aria-pressed=true]{border:2px solid var(--ink);padding:7px 11px;background:var(--bg)}
-.chips .mk{font:500 13px "IBM Plex Mono",monospace;color:var(--mute);white-space:nowrap}
-.chips .bad .mk{color:var(--red)}
-.res{position:sticky;top:12px;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--bg)}
-.res .head{padding:16px 18px}
-.res .k{font-size:14px;color:var(--mute)}
-.got{font:500 clamp(22px,2.8vw,30px)/1.2 "IBM Plex Mono",monospace;margin-top:4px;overflow-wrap:anywhere}
-.got.bad{color:var(--red)}
-.res .film{padding:24px 18px}
-.res .strip{gap:12px 10px;min-height:0}
-.res .fr{width:clamp(88px,9vw,112px)}
-.levels{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 48px;margin-top:22px}
-.lv{display:grid;grid-template-columns:4.5em minmax(0,1fr) 5.5em;gap:10px;align-items:center;margin-bottom:8px;font-size:15px}
-.lv .bar{height:22px;background:var(--film);border-radius:2px}
-.lv span:last-child{white-space:nowrap;color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
-ol{margin:0;padding-left:1.2em}
-ol li{margin-bottom:12px;max-width:62ch}
-footer{border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
-footer p{max-width:80ch;margin-bottom:6px}
+html{scroll-padding-top:20px}
+body{background:var(--bg);color:var(--ink);font:15px/1.65 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-x:clip;-webkit-font-smoothing:antialiased}
+::selection{background:var(--ink);color:var(--bg)}
 a{color:inherit}
-@media(max-width:899px){.att{grid-template-columns:minmax(0,1fr)}.res{top:0;z-index:2;border-radius:0;margin-inline:calc(-1*max(5vw,16px));border-inline:0}.res .strip{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.res .fr{flex:none;width:96px}.levels{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){.fr{width:calc(50% - 6px)}.got{font-size:20px}}
-@media(prefers-reduced-motion:no-preference){.ph{transition:opacity .25s}.ph.new{animation:dev .5s ease-out}@keyframes dev{from{opacity:0;filter:brightness(2.2)}}}
+a:focus-visible,button:focus-visible,.vh:focus-visible+label{outline:2px solid var(--ink);outline-offset:3px}
+p{margin:0}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(44px,6vw,96px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.lbl,h3{font-size:13px;line-height:1.5;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);font-weight:500}
+h1,h2{margin:0;font-weight:800;text-transform:uppercase;line-height:1.02;letter-spacing:-.02em;text-wrap:balance}
+h1{font-size:clamp(30px,5vw,58px)}
+h2{font-size:clamp(28px,4vw,48px)}
+h1 span,h2 span{display:block;color:var(--mute)}
+h3{margin:0 0 14px}
+.lede{color:var(--mute);max-width:62ch;margin-top:20px}
+.lede b{color:var(--ink);font-weight:500}
+.note{font-size:13px;color:var(--dim);margin-top:16px;max-width:86ch}
+.nav{display:flex;align-items:center;gap:8px 44px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:800;text-decoration:none;letter-spacing:.04em}
+.logo svg{width:20px;height:14px}
+.links{display:flex;flex-wrap:wrap;gap:0 34px;flex:1}
+.links a,.idx a{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute);text-decoration:none;padding:12px 0}
+.links a:hover,.idx a:hover,.idx a.on{color:var(--ink)}
+.hex{display:grid;width:44px;height:48px;color:var(--bg)}
+.hex span{display:grid;place-items:center;background:var(--ink);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.hex:hover span{background:#bdbdbd}
+.hex svg{width:16px;height:16px}
+.hero{position:relative;overflow:hidden;padding-top:24px}
+.hero>.wrap{position:relative;z-index:1}
+.rays{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.rays path{stroke:#1d1d1d;stroke-width:1;fill:none;vector-effect:non-scaling-stroke}
+.hgrid{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:center;min-height:clamp(520px,52vw,660px);margin-top:clamp(24px,4vw,56px)}
+.copy{position:relative;z-index:2;align-self:stretch;display:flex;flex-direction:column;justify-content:space-between;gap:48px;padding-block:8px}
+.ghost{position:absolute;left:-.03em;top:50%;transform:translateY(-50%);z-index:0;font-weight:800;font-size:clamp(110px,22vw,300px);line-height:.8;letter-spacing:-.04em;color:transparent;-webkit-text-stroke:1px #343434;white-space:nowrap;pointer-events:none;user-select:none}
+.prism{position:absolute;left:1%;top:50%;transform:translateY(-50%);z-index:1;width:clamp(140px,17vw,240px);height:auto}
+.vis{display:flex;justify-content:center}
+.orb{position:relative;z-index:1;margin:0;--sz:clamp(260px,36vw,480px);width:var(--sz)}
+#ascii{margin:0;width:var(--sz);height:var(--sz);overflow:hidden;font:500 calc(var(--sz)/48)/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:0;white-space:pre;color:#d6d6d6;user-select:none}
+.orb figcaption{margin-top:16px;text-align:center}
+.prompt{display:flex;align-items:center;gap:12px;max-width:520px;margin-top:8px;border-bottom:1px solid var(--line2)}
+.prompt:focus-within{border-color:var(--ink)}
+.prompt span{color:var(--mute);font-size:20px}
+#msg{flex:1;width:100%;padding:12px 0;border:0;outline:0;background:transparent;color:var(--ink);caret-color:var(--ink);font:500 20px "JetBrains Mono",ui-monospace,monospace}
+.ctl label{display:block;margin-top:26px}
+.stats{margin-top:14px}
+.stats b{color:var(--ink);font-weight:500}
+.warn{color:var(--ink);background:var(--hatch);padding:0 6px}
+.shead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.fr{position:relative;padding:10px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.ph{position:relative;aspect-ratio:4/3;background-color:#111;background-repeat:no-repeat;filter:grayscale(1)}
+.fr:hover .ph,.pair:hover .ph,.pair:hover img{filter:none}
+.cap{display:flex;justify-content:space-between;gap:6px;margin-top:8px;font-size:13px;line-height:1.3}
+.cap .no{color:var(--dim)}
+.cap b{font-weight:500;letter-spacing:.04em}
+.fr.bad .ph::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.26) 0 2px,transparent 2px 8px);outline:1px solid var(--ink);outline-offset:-1px}
+.fr.bad .cap b{background:var(--ink);color:var(--bg);padding:0 4px}
+.strip-band{padding-top:0}
+.steps{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);margin-top:36px;border:1px solid var(--line);background:var(--panel)}
+.panel{padding:clamp(18px,2.4vw,30px)}
+.panel+.panel{border-left:1px solid var(--line)}
+.k{color:var(--mute);margin-bottom:18px}
+.btn{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font:500 13px "JetBrains Mono",ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+.btn:hover{background:transparent;color:var(--ink)}
+.btn.line{background:transparent;color:var(--ink)}
+.btn.line:hover{background:var(--ink);color:var(--bg)}
+.btn:disabled{opacity:.5;cursor:progress}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}
+.got{margin-top:20px;font-size:clamp(20px,2.4vw,28px);font-weight:500;line-height:1.25;overflow-wrap:anywhere}
+.verdict{display:inline-block;margin-top:10px;font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+.verdict.bad{background:var(--hatch);padding:2px 8px}
+.pairs{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:18px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px;padding:6px;border:1px solid var(--line);font-size:13px}
+.pair img,.pair .ph{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#111;filter:grayscale(1)}
+.pair p{grid-column:1/-1;margin-top:2px;color:var(--mute);line-height:1.35;overflow-wrap:anywhere}
+.pair.weak{background:var(--hatch)}
+.pair.weak p{color:var(--ink)}
+.att{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px 40px;align-items:start;margin-top:36px}
+.suite{margin-bottom:24px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 12px;border:1px solid var(--line2);background:transparent;color:var(--ink);font:400 13px/1.3 "JetBrains Mono",ui-monospace,monospace;text-align:left;cursor:pointer}
+.chips button:hover{border-color:var(--ink)}
+.chips button.bad{background:var(--hatch)}
+.chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.chips .mk{color:var(--mute);white-space:nowrap}
+.chips button[aria-pressed=true] .mk{color:#4a4a4a}
+.res{position:sticky;top:16px;border:1px solid var(--line);background:var(--panel)}
+.rhead{padding:20px;border-bottom:1px solid var(--line)}
+.res .grid{border:0;grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}
+.levels{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 48px;align-items:start;margin-top:36px}
+.lvp{border:1px solid var(--line);background:var(--panel)}
+.lv{display:grid;grid-template-columns:5.5em minmax(0,1fr) 7.5em;gap:12px;align-items:center;margin-bottom:10px;font-size:13px}
+.lv span:first-child{color:var(--mute)}
+.lv span:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lv .bar{height:18px;background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 4px)}
+.how{list-style:none;margin:0;padding:0;counter-reset:s}
+.how li{counter-increment:s;display:grid;grid-template-columns:3em minmax(0,1fr);gap:12px;padding:18px 0;border-top:1px solid var(--line);color:var(--mute)}
+.how li:last-child{border-bottom:1px solid var(--line)}
+.how li::before{content:counter(s,decimal-leading-zero);color:var(--ink);font-weight:700}
+.foot{border-top:1px solid var(--line);font-size:13px;color:var(--dim)}
+.foot p+p{margin-top:8px}
+.foot .lbl{margin-bottom:12px}
+.idx{position:fixed;right:max(18px,1.6vw);top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column}
+.idx a{padding:6px 4px}
+@media(max-width:1099px){.idx{display:none}}
+@media(max-width:899px){.steps,.att,.levels{grid-template-columns:minmax(0,1fr)}.panel+.panel{border-left:0;border-top:1px solid var(--line)}.res{top:0;z-index:3;margin-inline:calc(-1*max(5vw,16px));border-inline:0}.res .grid{display:flex;overflow-x:auto}.res .fr{flex:none;width:108px}}
+@media(max-width:679px){.links{order:3;flex-basis:100%;gap:0 22px}.hex{margin-left:auto}.hgrid{grid-template-columns:minmax(0,1fr);min-height:0;gap:8px}.copy{display:contents}.hgrid h1{order:1}.vis{order:2;position:relative;padding-block:16px}.ctl{order:3;position:relative;z-index:2}.ghost{left:0;font-size:30vw}.prism{display:none}.orb{--sz:min(78vw,340px)}}
+@media(hover:none){.ph,.pair img{filter:none}.hint{display:none}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 </style>
 </head>
 <body>
-<header class="band top"><div class="wrap">
-  <h1>Hide a message in a choice of photos</h1>
-  <p class="lede">Coverless steganography: <b>no pixel of any photo is changed.</b> The message is which photos from a shared public set you send, and in what order. Type below and the strip shows exactly which of the 500 photos would carry it.</p>
-  <div class="in">
-    <div><label for="msg">Secret message</label><input id="msg" maxlength="80" value="meet at dawn" autocomplete="off" spellcheck="false"></div>
-    <p class="stats" id="stats">Loading photos…</p>
+<header class="band hero" id="hide">
+  <svg class="rays" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M100 3 L24 100 M100 3 L64 100 M90 0 L0 58"/></svg>
+  <div class="wrap">
+    <nav class="nav" aria-label="Main">
+      <a class="logo" href="#hide"><svg viewBox="0 0 20 14" aria-hidden="true"><path d="M0 0h7l8 7-8 7H0l8-7z" fill="currentColor"/></svg>CIS</a>
+      <div class="links"><a href="#hide">Hide</a><a href="#verify">Verify</a><a href="#attacks">Attacks</a><a href="#method">Method</a></div>
+      <a class="hex" href="#verify" aria-label="Check it yourself"><span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5h7v7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.7" fill="none"/></svg></span></a>
+    </nav>
+    <div class="hgrid">
+      <div class="copy">
+        <h1>Coverless <span>steganography</span></h1>
+        <div class="ctl">
+          <p class="lede">No pixel of any photo is changed. The message is which photos from a shared set of 500 you send, and in what order.</p>
+          <label class="lbl" for="msg">Secret message</label>
+          <div class="prompt"><span aria-hidden="true">&gt;</span><input id="msg" maxlength="80" value="meet at dawn" autocomplete="off" spellcheck="false"></div>
+          <p class="lbl stats" id="stats">Loading photos…</p>
+        </div>
+      </div>
+      <div class="vis">
+        <div class="ghost" aria-hidden="true">STEGO</div>
+        <svg class="prism" viewBox="0 0 300 260" aria-hidden="true">
+          <defs>
+            <linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#050505"/><stop offset="1" stop-color="#3f3f3f"/></linearGradient>
+            <linearGradient id="g2" x1="0" x2="1"><stop offset="0" stop-color="#121212"/><stop offset="1" stop-color="#8c8c8c"/></linearGradient>
+            <linearGradient id="g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a2a2a"/><stop offset="1" stop-color="#b0b0b0"/></linearGradient>
+          </defs>
+          <path d="M0 8 L232 130 L0 252 Z" fill="url(#g1)"/>
+          <path d="M66 66 L212 130 L66 194 Z" fill="url(#g2)"/>
+          <path d="M156 98 L300 130 L156 162 Z" fill="url(#g3)"/>
+        </svg>
+        <figure class="orb"><pre id="ascii" aria-hidden="true"></pre><figcaption class="lbl" id="orbCap">Drawing the first photo…</figcaption></figure>
+      </div>
+    </div>
   </div>
-</div></header>
+</header>
 
-<section class="film" aria-label="Photos that carry the message"><div class="strip" id="strip"></div></section>
+<section class="band strip-band" aria-label="Photos that carry the message"><div class="wrap">
+  <div class="shead"><p class="lbl">Photos to send, in order · the bits each one stands for</p><p class="lbl hint">Hover a frame to draw it in the sphere</p></div>
+  <div class="grid" id="strip"></div>
+</div></section>
 
-<section class="band"><div class="wrap">
-  <h2 id="attTitle">Then someone attacks the photos</h2>
-  <p class="lede" id="attLede">Each photo is cropped, rotated, filtered or recompressed on the way. The receiver re-identifies every photo with SIFT keypoints and RANSAC, then reads off the bits. These are real runs of the Python implementation on the sample message <b class="mono">meet at dawn</b>.</p>
+<section class="band" id="verify"><div class="wrap">
+  <h2>Check it <span>yourself</span></h2>
+  <p class="lede">Download the photos for your message, then upload them to read it back. The download holds the original files, byte for byte: nothing was hidden inside them.</p>
+  <div class="steps">
+    <div class="panel">
+      <h3>Step 1 · download the photos</h3>
+      <p class="k" id="dlInfo"></p>
+      <button class="btn" id="dl" type="button" hidden>Download photos.zip</button>
+      <p class="note" id="dlMsg" role="status">Checking whether this view can save files…</p>
+    </div>
+    <div class="panel">
+      <h3>Step 2 · upload to extract the message</h3>
+      <p class="k">The zip, or the photos from it. Keep the file names: 001, 002… carry the order.</p>
+      <input type="file" id="up" class="vh" multiple accept="image/*,.zip">
+      <label class="btn line" for="up">Choose photos or zip</label>
+      <div id="upOut" aria-live="polite"></div>
+    </div>
+  </div>
+  <p class="note">This check runs in your browser and recognises each photo by a small pixel fingerprint, which is enough for unedited or re-saved copies. Cropped, rotated or filtered photos need the SIFT matcher of the Python code; its results are in the next section.</p>
+</div></section>
+
+<section class="band" id="attacks"><div class="wrap">
+  <h2 id="attTitle">Then the photos <span>get attacked</span></h2>
+  <p class="lede" id="attLede">Each photo is cropped, rotated, filtered or recompressed on the way. The receiver re-identifies every photo with SIFT keypoints and RANSAC, then reads off the bits. These are real runs of the Python implementation on the sample message <b>meet at dawn</b>.</p>
   <div class="att">
     <div id="chooser" aria-label="Attacks"></div>
     <div class="res" aria-live="polite">
-      <div class="head"><p class="k" id="resName">Attack</p><p class="got" id="resText"></p><p class="k" id="resAcc"></p></div>
-      <div class="film"><div class="strip" id="attStrip"></div></div>
+      <div class="rhead"><p class="lbl" id="resName">Attack</p><p class="got" id="resText"></p><p class="verdict" id="resAcc"></p></div>
+      <div class="grid" id="attStrip"></div>
     </div>
   </div>
 </div></section>
 
-<section class="band" style="padding-top:0"><div class="wrap">
-  <h2>How the photos are chosen</h2>
+<section class="band" id="method"><div class="wrap">
+  <h2>How photos <span>become bits</span></h2>
   <div class="levels">
-    <div><h3>The 500 photos split into levels</h3><div id="lv"></div><p class="note">A photo from a bigger level stands for more bits.</p></div>
-    <ol>
-      <li>Sender and receiver share the same public photos and a key. Both run k-means on each photo's mean SIFT descriptor, which splits the set into the same levels on both sides. A photo in the 256-photo level stands for 8 bits; one in the 128-photo level for 7, and so on.</li>
-      <li>To send, the message's bits are cut into chunks and each chunk picks the photo at that index. If that photo is already in this message, the chunk drops to the next level, so no photo repeats. The last photo says how many padding zeros were added.</li>
-      <li>The receiver matches each received photo back to the set (Lowe ratio test, then a RANSAC homography) and reads the level and index of the match. Matching on keypoints is what survives cropping, rotation, noise and recompression.</li>
+    <div class="panel lvp"><h3>500 photos, six levels</h3><div id="lv"></div><p class="note">A photo from a bigger level stands for more bits.</p></div>
+    <ol class="how">
+      <li><span>Sender and receiver share the same public photos and a key. Both run k-means on each photo's mean SIFT descriptor, which splits the set into the same levels on both sides. A photo in the 256-photo level stands for 8 bits; one in the 128-photo level for 7, and so on.</span></li>
+      <li><span>To send, the message's bits are cut into chunks and each chunk picks the photo at that index. If that photo is already in this message, the chunk drops to the next level, so no photo repeats. The last photo says how many padding zeros were added.</span></li>
+      <li><span>The receiver matches each received photo back to the set (Lowe ratio test, then a RANSAC homography) and reads the level and index of the match. Matching on keypoints is what survives cropping, rotation, noise and recompression.</span></li>
     </ol>
   </div>
 </div></section>
 
-<footer class="band"><div class="wrap">
+<footer class="band foot"><div class="wrap">
+  <p class="lbl">Credits</p>
   <p>Reproduction of Meng et al., “Toward Resisting Black-Box Attacks: A Robust Coverless Image Steganography Based on Hierarchical CID and Dual SIFT”, IEEE TDSC 23(1), 2026.</p>
   <p>Photos: 500 images from PASCAL VOC 2012. The black-box and social-media attacks are OpenCV simulations of the effects the paper applied with a photo app, WeChat and Weibo. The hiding step runs live in your browser; the attack results are precomputed for the sample message only.</p>
 </div></footer>
 
+<nav class="idx" aria-label="Section index"><a href="#hide">01</a><a href="#verify">02</a><a href="#attacks">03</a><a href="#method">04</a></nav>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="hide.js"></script>
 <script>
 {
   const $ = s => document.querySelector(s);
   const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const pad = n => String(n).padStart(2, '0');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const SUITES = { white: 'White-box (paper Table X)', black: 'Black-box, simulated (Table VI)', mixed: 'Noise and mixed (Table XV)', hybrid: 'White + black-box together (Table XVI)', social: 'Social media, simulated (Table XVII)' };
   const at = (i, cols, rows) => `${cols > 1 ? (i % cols) / (cols - 1) * 100 : 0}% ${rows > 1 ? Math.floor(i / cols) / (rows - 1) * 100 : 0}%`;
   const ph = (url, i, cols, rows) => `<div class="ph" style="background-image:url(${url});background-size:${cols * 100}% auto;background-position:${at(i, cols, rows)}"></div>`;
+  const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const spriteP = new Promise((ok, no) => {
+    const im = new Image();
+    im.onload = () => ok(im); im.onerror = () => no(new Error('The photo thumbnails did not load.'));
+    im.src = 'sprite.jpg';
+  });
+
+  const idx = [...document.querySelectorAll('.idx a')];
+  const spy = new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting) idx.forEach(a => a.classList.toggle('on', a.hash === '#' + e.target.id));
+  }), { rootMargin: '-45% 0px -50% 0px' });
+  idx.forEach(a => spy.observe(document.querySelector(a.hash)));
 
   const start = d => {
     const rows = Math.ceil(d.n / d.cols), nS = d.sample.ids.length, nA = d.attacks.length;
     const thumb = id => ph('sprite.jpg', id, d.cols, rows);
-    let last = [];
+    let cur = null;
+
+    // ASCII sphere: the photo drawn in characters (80 x 48 cells of 0.6em x 1em make a square)
+    const COLS = 80, ROWS = 48, RAMP = ' .:-=+*#%@', pre = $('#ascii');
+    const actx = canvas(COLS, ROWS).getContext('2d', { willReadFrequently: true });
+    let seed = 7, sprite = null, shown = -1, anim = 0;
+    const rim = Array.from({ length: COLS * ROWS }, () => (seed = seed * 16807 % 2147483647) / 2147483647);
+    const orb = (id, i) => {
+      $('#orbCap').textContent = `Frame ${pad(i + 1)} / ${pad(cur.ids.length)} · photo #${id}`;
+      if (id === shown) return;
+      let lum = null;
+      if (sprite) {
+        shown = id;
+        const [W, H] = d.cell, N = COLS * ROWS;
+        actx.drawImage(sprite, (id % d.cols) * W + (W - H) / 2, Math.floor(id / d.cols) * H, H, H, 0, 0, COLS, ROWS);
+        const px = actx.getImageData(0, 0, COLS, ROWS).data;
+        const v = Float32Array.from({ length: N }, (_, k) => .299 * px[4 * k] + .587 * px[4 * k + 1] + .114 * px[4 * k + 2]);
+        lum = new Float32Array(N);
+        [...v.keys()].sort((a, b) => v[a] - v[b]).forEach((k, j) => { lum[k] = j / (N - 1); });  // equalized: every density step is used
+      }
+      const lines = [];
+      for (let r = 0; r < ROWS; r++) {
+        let s = '';
+        for (let c = 0; c < COLS; c++) {
+          const k = r * COLS + c, x = (c + .5) / COLS * 2 - 1, y = (r + .5) / ROWS * 2 - 1, dd = Math.hypot(x, y);
+          if (dd > 1 || (dd > .9 && rim[k] > (1 - dd) * 10)) { s += ' '; continue; }  // ragged rim
+          const t = lum ? lum[k] * (.45 + .55 * Math.sqrt(1 - dd * dd)) : 0;
+          s += RAMP[1 + Math.min(RAMP.length - 2, Math.floor(t * (RAMP.length - 1)))];
+        }
+        lines.push(s);
+      }
+      const txt = lines.join('\n');
+      cancelAnimationFrame(anim);
+      if (reduce || !lum) { pre.textContent = txt; return; }
+      let f = 0;
+      const step = () => {  // characters scramble, then settle on the photo
+        const p = ++f / 9;
+        pre.textContent = p >= 1 ? txt : txt.replace(/[^ \n]/g, ch => Math.random() < p ? ch : RAMP[1 + (Math.random() * (RAMP.length - 1) | 0)]);
+        if (p < 1) anim = requestAnimationFrame(step);
+      };
+      anim = requestAnimationFrame(step);
+    };
 
     const hide = () => {
-      const r = hideIds($('#msg').value, d.L, d.levels);
+      const r = cur = hideIds($('#msg').value, d.L, d.levels), n = r.ids.length;
       $('#strip').innerHTML = r.pairs.map(([u, v], i) => {
-        const bits = i < r.pairs.length - 1 ? v.toString(2).padStart(d.L[u], '0') : 'pad ' + r.pad;
-        return `<div class="fr" title="Photo #${r.ids[i]}, level ${u + 1}">${thumb(r.ids[i])}<div class="cap"><span class="no">${i + 1}</span><b>${bits}</b></div></div>`;
+        const bits = i < n - 1 ? v.toString(2).padStart(d.L[u], '0') : 'pad ' + r.pad;
+        return `<div class="fr" data-id="${r.ids[i]}" data-i="${i}" title="Photo #${r.ids[i]}, level ${u + 1}">${thumb(r.ids[i])}<div class="cap"><span class="no">${pad(i + 1)}</span><b>${bits}</b></div></div>`;
       }).join('');
-      $('#strip').querySelectorAll('.ph').forEach((p, i) => { if (last[i] !== r.ids[i]) p.classList.add('new'); });
-      last = r.ids;
-      const n = r.ids.length;
-      $('#stats').innerHTML = `<b>${n} photo${n === 1 ? '' : 's'}</b> carry ${r.bits.length} bits` +
-        (r.repeats ? ` <span class="warn">· ${r.repeats} had to repeat: every level ran out</span>` : '');
+      $('#stats').innerHTML = `<b>${n}</b> photo${n === 1 ? '' : 's'} · <b>${r.bits.length}</b> bits` +
+        (r.repeats ? ` · <span class="warn">${r.repeats} forced repeat${r.repeats === 1 ? '' : 's'}: every level ran out</span>` : '');
+      $('#dlInfo').textContent = `${n} photo${n === 1 ? '' : 's'} for “${$('#msg').value}”.`;
+      orb(r.ids[0], 0);
     };
     $('#msg').addEventListener('input', hide);
+    const pin = e => { const f = e.target.closest('.fr'); if (f) orb(+f.dataset.id, +f.dataset.i); };
+    $('#strip').addEventListener('pointerover', pin);
+    $('#strip').addEventListener('click', pin);
     hide();
+    spriteP.then(im => { sprite = im; orb(cur.ids[0], 0); }).catch(() => { $('#orbCap').textContent = 'The photo thumbnails did not load.'; });
 
     const okCount = a => a.found.filter((g, i) => g === d.sample.ids[i]).length;
     const intact = d.attacks.filter(a => a.text === d.sample.text).length;
     const matched = d.attacks.reduce((s, a) => s + okCount(a), 0);
-    $('#attTitle').textContent = `${intact} of ${nA} attacks left the message intact`;
+    $('#attTitle').innerHTML = `${intact} of ${nA} attacks <span>left the message intact</span>`;
     $('#attLede').insertAdjacentHTML('beforeend', ` Across all of them, <b>${(100 * matched / (nA * nS)).toFixed(1)}%</b> of ${nA * nS} attacked photos were matched back to the right original.`);
 
     $('#chooser').innerHTML = Object.entries(SUITES).map(([k, label]) => {
@@ -162,20 +323,20 @@ a{color:inherit}
       if (!items.length) return '';
       return `<div class="suite"><h3>${esc(label)}</h3><div class="chips">${items.map(([a, i]) => {
         const ok = a.text === d.sample.text;
-        return `<button type="button" data-i="${i}" aria-pressed="false" class="${ok ? '' : 'bad'}">${esc(a.name)}<span class="mk">${ok ? '✓' : okCount(a) + '/' + nS}</span></button>`;
+        return `<button type="button" data-i="${i}" aria-pressed="false" class="${ok ? '' : 'bad'}">${esc(a.name)}<span class="mk">${ok ? '✓' : '✕ ' + okCount(a) + '/' + nS}</span></button>`;
       }).join('')}</div></div>`;
     }).join('');
 
     const pick = i => {
       const a = d.attacks[i], ok = a.text === d.sample.text, n = okCount(a);
       $('#chooser').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.i == i));
-      $('#resName').textContent = `${a.name}: receiver recovered`;
+      $('#resName').textContent = `${a.name} · receiver recovered`;
       $('#resText').textContent = a.text || '(nothing)';
-      $('#resText').className = 'got' + (ok ? '' : ' bad');
-      $('#resAcc').textContent = `${n} of ${nS} photos matched to the right original` + (ok ? '' : `, so the message came out garbled.`);
+      $('#resAcc').textContent = `${ok ? '✓' : '✕'} ${n} of ${nS} photos matched · message ${ok ? 'intact' : 'garbled'}`;
+      $('#resAcc').className = 'verdict' + (ok ? '' : ' bad');
       $('#attStrip').innerHTML = a.found.map((g, j) => {
         const good = g === d.sample.ids[j];
-        return `<div class="fr${good ? '' : ' bad'}">${ph('attacks.jpg', i * nS + j, nS, nA)}<div class="cap"><span class="no">${j + 1}</span><b>${good ? 'match' : 'wrong'}</b></div></div>`;
+        return `<div class="fr${good ? '' : ' bad'}">${ph('attacks.jpg', i * nS + j, nS, nA)}<div class="cap"><span class="no">${pad(j + 1)}</span><b>${good ? 'match' : 'wrong'}</b></div></div>`;
       }).join('');
     };
     $('#chooser').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(+b.dataset.i); });
@@ -184,6 +345,102 @@ a{color:inherit}
 
     const max = d.levels[0].length;
     $('#lv').innerHTML = d.levels.map((lv, u) => `<div class="lv"><span>Level ${u + 1}</span><div><div class="bar" style="width:${lv.length / max * 100}%"></div></div><span>${lv.length} · ${d.L[u]} bits</span></div>`).join('');
+
+    // Download / upload check. shortcut: pixel fingerprint, not SIFT; only unedited or re-saved photos match.
+    const FW = 32, FH = 24;
+    const vec = (ctx, x, y) => {  // zero-mean RGB of a FW x FH block
+      const px = ctx.getImageData(x, y, FW, FH).data, v = new Float32Array(FW * FH * 3);
+      let s = 0, k = 0;
+      for (let i = 0; i < px.length; i += 4) for (let c = 0; c < 3; c++) s += v[k++] = px[i + c];
+      for (let i = 0; i < v.length; i++) v[i] -= s / v.length;
+      return v;
+    };
+    let refs = null;
+    const getRefs = () => refs ??= spriteP.then(img => {  // fingerprints of all photos, from the thumbnail sprite
+      const c = canvas(d.cols * FW, rows * FH), x = c.getContext('2d', { willReadFrequently: true });
+      x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height);
+      return Array.from({ length: d.n }, (_, i) => vec(x, (i % d.cols) * FW, Math.floor(i / d.cols) * FH));
+    }).catch(e => { refs = null; throw e; });
+    const fingerprint = img => {  // same path as a sprite cell: fit on film black at cell size, then shrink
+      const [W, H] = d.cell, a = canvas(W, H), x = a.getContext('2d');
+      const s = Math.min(W / img.naturalWidth, H / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s;
+      x.fillStyle = '#111'; x.fillRect(0, 0, W, H);
+      x.imageSmoothingQuality = 'high'; x.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+      const b = canvas(FW, FH), y = b.getContext('2d', { willReadFrequently: true });
+      y.imageSmoothingQuality = 'high'; y.drawImage(a, 0, 0, FW, FH);
+      return vec(y, 0, 0);
+    };
+    const nearest = (q, R) => {
+      let best = Infinity, second = Infinity, id = -1;
+      R.forEach((r, i) => {
+        let s = 0;
+        for (let k = 0; k < q.length; k++) s += Math.abs(q[k] - r[k]);
+        if (s < best) { second = best; best = s; id = i; } else if (s < second) second = s;
+      });
+      return { id, weak: best > 0.8 * second };
+    };
+
+    const dlMsg = t => { $('#dlMsg').textContent = t; };
+    (window.claude?.use ? window.claude.use('downloads') : Promise.resolve(null)).catch(() => null).then(dl => {
+      if (!dl) return dlMsg('Saving files is not available in this view. Open the page on claude.ai in a browser to download.');
+      dlMsg('');
+      const b = $('#dl');
+      b.hidden = false;
+      b.addEventListener('click', async () => {
+        const r = cur;
+        b.disabled = true; dlMsg('Packing photos…');
+        try {
+          if (typeof JSZip === 'undefined') throw new Error('the zip library did not load');
+          const zip = new JSZip();
+          await Promise.all(r.ids.map(async (id, i) => {
+            const res = await fetch(`photos/${id}.jpg`);
+            if (!res.ok) throw new Error(`photo ${id} did not load`);
+            zip.file(`${String(i + 1).padStart(3, '0')}.jpg`, await res.arrayBuffer());
+          }));
+          await dl.save({ filename: 'message-photos.zip', data: await zip.generateAsync({ type: 'blob' }) });
+          dlMsg('Saved. Now upload the zip, or the photos inside it, in step 2.');
+        } catch (e) {
+          dlMsg(e.code === 'declined' ? 'Download cancelled.'
+            : e.code === 'rate_limited' ? 'A save prompt is already open. Try again in a moment.'
+            : e.code === 'host_unavailable' ? 'This app cannot save files. Open the page in a browser or on a computer.'
+            : 'Could not download: ' + (e.message || e.code || e));
+        } finally { b.disabled = false; }
+      });
+    });
+
+    let urls = [];
+    const isImg = n => /\.(jpe?g|png|webp|bmp|gif)$/i.test(n);
+    $('#up').addEventListener('change', async e => {
+      const out = $('#upOut');
+      urls.forEach(u => URL.revokeObjectURL(u)); urls = [];
+      out.innerHTML = '<p class="note">Reading photos…</p>';
+      try {
+        const items = [];
+        for (const f of e.target.files) {
+          if (/\.zip$/i.test(f.name)) {
+            if (typeof JSZip === 'undefined') throw new Error('The zip library did not load; upload the photos instead.');
+            const z = await JSZip.loadAsync(f);
+            for (const en of Object.values(z.files))
+              if (!en.dir && isImg(en.name) && !en.name.includes('__MACOSX')) items.push({ name: en.name.split('/').pop(), blob: await en.async('blob') });
+          } else if (f.type.startsWith('image/') || isImg(f.name)) items.push({ name: f.name, blob: f });
+        }
+        if (!items.length) { out.innerHTML = '<p class="verdict bad">No photos found in that upload.</p>'; return; }
+        items.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+        const R = await getRefs(), found = [];
+        for (const it of items) {
+          const url = URL.createObjectURL(it.blob), img = new Image();
+          urls.push(url); img.src = url;
+          try { await img.decode(); found.push({ ...it, url, ...nearest(fingerprint(img), R) }); }
+          catch { found.push({ ...it, url, id: -1 }); }
+        }
+        const bad = found.filter(f => f.id < 0);
+        if (bad.length) { out.innerHTML = `<p class="verdict bad">Could not read ${bad.map(f => esc(f.name)).join(', ')}.</p>`; return; }
+        const text = unhideIds(found.map(f => f.id), d.L, d.levels), same = text === $('#msg').value;
+        out.innerHTML = `<p class="got"></p><p class="verdict${same ? '' : ' bad'}">${same ? '✓ Same as the message typed above' : '✕ Different from the message typed above'}</p>` +
+          `<div class="pairs">${found.map(f => `<div class="pair${f.weak ? ' weak' : ''}"><img src="${f.url}" alt="Uploaded ${esc(f.name)}">${thumb(f.id)}<p>${esc(f.name)} → photo #${f.id}${f.weak ? ', unsure' : ''}</p></div>`).join('')}</div>`;
+        out.querySelector('.got').textContent = text || '(empty message)';
+      } catch (err) { out.innerHTML = `<p class="verdict bad">${esc(err.message || err)}</p>`; }
+    });
   };
 
   fetch('data.json').then(r => { if (!r.ok) throw r.status; return r.json(); }).then(start)

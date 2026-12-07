@@ -15,4 +15,14 @@ function hideIds(text, L, levels) {
   take(u => pad < 2 ** L[u] ? pad : null);
   return { bits, pairs, ids: pairs.map(([u, v]) => levels[u][v]), repeats, pad };
 }
-if (typeof module !== 'undefined') module.exports = hideIds;
+// Port of cis.unhide(): received dataset image ids, in order -> message
+function unhideIds(ids, L, levels) {
+  const where = new Map();
+  levels.forEach((lv, u) => lv.forEach((id, v) => where.set(id, [u, v])));
+  const pairs = ids.map(id => where.get(id));
+  if (!pairs.length || pairs.includes(undefined)) return null;
+  let bits = pairs.slice(0, -1).map(([u, v]) => v.toString(2).padStart(L[u], '0')).join('');
+  bits = bits.slice(0, Math.max(0, bits.length - pairs[pairs.length - 1][1]));
+  return new TextDecoder().decode(new Uint8Array((bits.match(/.{8}/g) || []).map(b => parseInt(b, 2))));
+}
+if (typeof module !== 'undefined') module.exports = { hideIds, unhideIds };

@@ -1,6 +1,6 @@
 """Build the shareable static demo in site/: python export_site.py
 Thumbnails of every image (for in-browser Hide) and real extraction results for every attack on one sample message."""
-import json, os, sys
+import json, os, shutil, sys
 import cv2
 import numpy as np
 from attacks import SUITES
@@ -29,6 +29,10 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     cis = CIS("data/voc500")
     sprite([cell(imread(p)) for p in cis.paths], COLS, f"{OUT}/sprite.jpg")
+    os.makedirs(f"{OUT}/photos", exist_ok=True)
+    for i, p in enumerate(cis.paths):  # originals, byte for byte, for the page's download/upload check
+        assert p.lower().endswith(".jpg"), f"the page expects .jpg photos: {p}"
+        shutil.copyfile(p, f"{OUT}/photos/{i}.jpg")
     ids, _, _ = cis.hide(SAMPLE)
     stego = [imread(cis.paths[g]) for g in ids]
     attacks, cells = [], []

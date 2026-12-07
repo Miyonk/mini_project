@@ -16,7 +16,8 @@ from sklearn.cluster import KMeans
 
 EXTS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 MIN_MATCH = 10   # paper: RANSAC runs "if the number of these points exceeds the threshold" (value not given)
-SHORTLIST = 3    # images whose per-image Lowe + RANSAC score is computed (true image is top-3 or far down)
+SHORTLIST = 50   # most images, in vote order, whose per-image Lowe + RANSAC score is computed (sketch puts the true one up to ~45th)
+STOP_J = 30      # ...stopping at the first with this many inliers; wrong images stayed at or below 20 except under dense tiled text
 
 
 def list_images(d):
@@ -158,8 +159,8 @@ class Retriever:
         """-> (dataset image id, J, (query pts, image pts) of the RANSAC inliers or None)"""
         if len(qd) < 2:
             return int(self.ids[0]), 0, None
-        # shortcut: only the SHORTLIST images with the most nearest-neighbour votes get the full Lowe + RANSAC
-        # score; scoring every CID image is the paper-exact (and ~100x slower) version.
+        # shortcut: only the top SHORTLIST images by nearest-neighbour votes get the full Lowe + RANSAC score, and the
+        # first with STOP_J inliers wins; scoring every CID image is the paper-exact (and much slower) version.
         votes = np.bincount([m.imgIdx for m in self.flann.match(qd)], minlength=len(self.ids))
         cands = np.argsort(-votes, kind="stable")[:SHORTLIST]
         best = (int(cands[0]), 0, None)
@@ -174,6 +175,8 @@ class Retriever:
             if mask is not None and mask.sum() > best[1]:
                 keep = mask.ravel() == 1
                 best = (int(c), int(mask.sum()), (src[keep], dst[keep]))
+                if best[1] >= STOP_J:
+                    break
         return int(self.ids[best[0]]), best[1], best[2]
 
     def nearest_mean(self, qd):  # 'No-retrieval' ablation, eq 22
