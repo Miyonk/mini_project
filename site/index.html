@@ -212,6 +212,7 @@ h3{margin:0 0 14px}
       <li><span>Sender and receiver share the same public photos and a key. Both run k-means on each photo's mean SIFT descriptor, which splits the set into the same levels on both sides. A photo in the 256-photo level stands for 8 bits; one in the 128-photo level for 7, and so on.</span></li>
       <li><span>To send, the message's bits are cut into chunks and each chunk picks the photo at that index. If that photo is already in this message, the chunk drops to the next level, so no photo repeats. The last photo says how many padding zeros were added.</span></li>
       <li><span>The receiver matches each received photo back to the set (Lowe ratio test, then a RANSAC homography) and reads the level and index of the match. Matching on keypoints is what survives cropping, rotation, noise and recompression.</span></li>
+      <li><span>Beyond the paper: a 16-bit checksum of the message is hidden after it. The receiver re-encodes what it read and accepts it only if that gives exactly the photos it received. If not, it tries every photo of the set in the three least certain slots, and the one that makes the message check out repairs it. A message it cannot repair is flagged, never passed off as the real one.</span></li>
     </ol>
   </div>
 </div></section>
@@ -300,7 +301,7 @@ h3{margin:0 0 14px}
         const bits = i < n - 1 ? v.toString(2).padStart(d.L[u], '0') : 'pad ' + r.pad;
         return `<div class="fr" data-id="${r.ids[i]}" data-i="${i}" title="Photo #${r.ids[i]}, level ${u + 1}">${thumb(r.ids[i])}<div class="cap"><span class="no">${pad(i + 1)}</span><b>${bits}</b></div></div>`;
       }).join('');
-      $('#stats').innerHTML = `<b>${n}</b> photo${n === 1 ? '' : 's'} · <b>${r.bits.length}</b> bits` +
+      $('#stats').innerHTML = `<b>${n}</b> photo${n === 1 ? '' : 's'} · <b>${r.bits.length}</b> bits, 16 of them a checksum` +
         (r.repeats ? ` · <span class="warn">${r.repeats} forced repeat${r.repeats === 1 ? '' : 's'}: every level ran out</span>` : '');
       $('#dlInfo').textContent = `${n} photo${n === 1 ? '' : 's'} for “${$('#msg').value}”.`;
       orb(r.ids[0], 0);
@@ -316,27 +317,30 @@ h3{margin:0 0 14px}
     const intact = d.attacks.filter(a => a.text === d.sample.text).length;
     const matched = d.attacks.reduce((s, a) => s + okCount(a), 0);
     $('#attTitle').innerHTML = `${intact} of ${nA} attacks <span>left the message intact</span>`;
-    $('#attLede').insertAdjacentHTML('beforeend', ` Across all of them, <b>${(100 * matched / (nA * nS)).toFixed(1)}%</b> of ${nA * nS} attacked photos were matched back to the right original.`);
+    const nRep = d.attacks.filter(a => a.status === 'repaired').length, nBad = d.attacks.filter(a => a.status === 'corrupt').length;
+    $('#attLede').insertAdjacentHTML('beforeend', ` Across all of them, <b>${(100 * matched / (nA * nS)).toFixed(1)}%</b> of ${nA * nS} attacked photos were matched back to the right original.` +
+      ` The checksum repaired <b>${nRep}</b> message${nRep === 1 ? '' : 's'} that had a wrong photo` +
+      (nBad ? ` and flagged the <b>${nBad}</b> it could not fix, instead of passing them off as the message.` : '.'));
 
     $('#chooser').innerHTML = Object.entries(SUITES).map(([k, label]) => {
       const items = d.attacks.map((a, i) => [a, i]).filter(([a]) => a.suite === k);
       if (!items.length) return '';
       return `<div class="suite"><h3>${esc(label)}</h3><div class="chips">${items.map(([a, i]) => {
         const ok = a.text === d.sample.text;
-        return `<button type="button" data-i="${i}" aria-pressed="false" class="${ok ? '' : 'bad'}">${esc(a.name)}<span class="mk">${ok ? '✓' : '✕ ' + okCount(a) + '/' + nS}</span></button>`;
+        return `<button type="button" data-i="${i}" aria-pressed="false" class="${ok ? '' : 'bad'}">${esc(a.name)}<span class="mk">${ok ? (a.status === 'repaired' ? '✓ repaired' : '✓') : '✕ ' + okCount(a) + '/' + nS}</span></button>`;
       }).join('')}</div></div>`;
     }).join('');
 
     const pick = i => {
-      const a = d.attacks[i], ok = a.text === d.sample.text, n = okCount(a);
+      const a = d.attacks[i], ok = a.text === d.sample.text, n = okCount(a), rep = a.status === 'repaired';
       $('#chooser').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.i == i));
       $('#resName').textContent = `${a.name} · receiver recovered`;
       $('#resText').textContent = a.text || '(nothing)';
-      $('#resAcc').textContent = `${ok ? '✓' : '✕'} ${n} of ${nS} photos matched · message ${ok ? 'intact' : 'garbled'}`;
+      $('#resAcc').textContent = `${ok ? '✓' : '✕'} ${n} of ${nS} photos matched · ${rep ? 'checksum failed, so the wrong photo was found and repaired' : ok ? 'checksum verified' : 'checksum failed: flagged as corrupt'}`;
       $('#resAcc').className = 'verdict' + (ok ? '' : ' bad');
       $('#attStrip').innerHTML = a.found.map((g, j) => {
         const good = g === d.sample.ids[j];
-        return `<div class="fr${good ? '' : ' bad'}">${ph('attacks.jpg', i * nS + j, nS, nA)}<div class="cap"><span class="no">${pad(j + 1)}</span><b>${good ? 'match' : 'wrong'}</b></div></div>`;
+        return `<div class="fr${good ? '' : ' bad'}">${ph('attacks.jpg', i * nS + j, nS, nA)}<div class="cap"><span class="no">${pad(j + 1)}</span><b>${good ? 'match' : rep ? 'repaired' : 'wrong'}</b></div></div>`;
       }).join('');
     };
     $('#chooser').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(+b.dataset.i); });
@@ -377,7 +381,7 @@ h3{margin:0 0 14px}
         for (let k = 0; k < q.length; k++) s += Math.abs(q[k] - r[k]);
         if (s < best) { second = best; best = s; id = i; } else if (s < second) second = s;
       });
-      return { id, weak: best > 0.8 * second };
+      return { id, weak: best > 0.8 * second, r: best / second };  // r: higher is less sure
     };
 
     const dlMsg = t => { $('#dlMsg').textContent = t; };
@@ -435,10 +439,19 @@ h3{margin:0 0 14px}
         }
         const bad = found.filter(f => f.id < 0);
         if (bad.length) { out.innerHTML = `<p class="verdict bad">Could not read ${bad.map(f => esc(f.name)).join(', ')}.</p>`; return; }
-        const text = unhideIds(found.map(f => f.id), d.L, d.levels), same = text === $('#msg').value;
-        out.innerHTML = `<p class="got"></p><p class="verdict${same ? '' : ' bad'}">${same ? '✓ Same as the message typed above' : '✕ Different from the message typed above'}</p>` +
-          `<div class="pairs">${found.map(f => `<div class="pair${f.weak ? ' weak' : ''}"><img src="${f.url}" alt="Uploaded ${esc(f.name)}">${thumb(f.id)}<p>${esc(f.name)} → photo #${f.id}${f.weak ? ', unsure' : ''}</p></div>`).join('')}</div>`;
-        out.querySelector('.got').textContent = text || '(empty message)';
+        const ids = found.map(f => f.id);
+        let text = unhideIds(ids, d.L, d.levels), how = '✓ Checksum verified';
+        if (text === null) {  // same repair as the Python receiver: the three least sure photos first
+          const fix = repairIds(ids, ids.map((_, i) => i).sort((x, y) => found[y].r - found[x].r).slice(0, 3), d.L, d.levels);
+          if (fix) {
+            text = fix.text; found[fix.pos].fixed = fix.id;
+            how = `✓ Repaired: ${esc(found[fix.pos].name)} looked like photo #${ids[fix.pos]}, the checksum says #${fix.id}`;
+          }
+        }
+        const same = text === $('#msg').value;
+        out.innerHTML = `<p class="got"></p><p class="verdict${same ? '' : ' bad'}">${text === null ? '✕ Checksum failed: a photo is missing, extra, out of order or not one of the set' : how + (same ? ' · same as the message typed above' : ' · not the message typed above')}</p>` +
+          `<div class="pairs">${found.map(f => `<div class="pair${f.weak || f.fixed != null ? ' weak' : ''}"><img src="${f.url}" alt="Uploaded ${esc(f.name)}">${thumb(f.fixed ?? f.id)}<p>${esc(f.name)} → photo #${f.fixed ?? f.id}${f.fixed != null ? ', repaired' : f.weak ? ', unsure' : ''}</p></div>`).join('')}</div>`;
+        out.querySelector('.got').textContent = text ?? '(could not be recovered)';
       } catch (err) { out.innerHTML = `<p class="verdict bad">${esc(err.message || err)}</p>`; }
     });
   };

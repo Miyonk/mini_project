@@ -9,7 +9,7 @@ CLI:
   python cis.py --images data/voc500 hide "meet at dawn" --out stego
   python cis.py --images data/voc500 extract stego
 """
-import argparse, os, shutil, time
+import argparse, binascii, os, shutil, time
 import cv2
 import numpy as np
 from sklearn.cluster import KMeans
@@ -18,6 +18,8 @@ EXTS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 MIN_MATCH = 10   # paper: RANSAC runs "if the number of these points exceeds the threshold" (value not given)
 SHORTLIST = 50   # most images, in vote order, whose per-image Lowe + RANSAC score is computed (sketch puts the true one up to ~45th)
 STOP_J = 30      # ...stopping at the first with this many inliers; wrong images stayed at or below 20 except under dense tiled text
+CRC_BITS = 16    # beyond the paper: CRC-16 of the message is hidden after it, so the receiver can verify what it decoded
+REPAIR = 3       # least-confident photos (lowest J) at which every CID image is tried to repair one wrong photo
 
 
 def list_images(d):
@@ -207,15 +209,30 @@ class CIS:
         return Retriever(ids, [self.pts[i] for i in ids], [self.desc[i] for i in ids], self.F[ids], self.T)
 
     def hide(self, text):
-        """-> dataset image ids to send in order, [(level, value)], forced repeats"""
-        pairs, repeats = hide(text_to_bits(text), self.L)
+        """-> dataset image ids to send in order, [(level, value)], forced repeats. The message's CRC-16 follows it."""
+        crc = binascii.crc_hqx(text.encode("utf-8"), 0)
+        pairs, repeats = hide(text_to_bits(text) + f"{crc:0{CRC_BITS}b}", self.L)
         return [int(self.levels[u][v]) for u, v in pairs], pairs, repeats
 
+    def decode(self, ids):
+        """received image ids -> message, or None unless hide(message) sends exactly these ids (CRC and levels agree)"""
+        text = bits_to_text(unhide([self.where[g] for g in ids], self.L)[:-CRC_BITS])
+        return text if self.hide(text)[0] == ids else None
+
     def extract(self, imgs):
-        """imgs: received (possibly attacked) BGR images in order -> text, [(image id, J, inliers)]"""
+        """imgs: received (possibly attacked) BGR images in order -> text, [(image id, J, inliers)] as retrieved,
+        status: 'verified', 'repaired' (one wrong photo replaced so the message checks out) or 'corrupt'"""
         self._retriever = self._retriever or self.retriever()
         found = [self._retriever.query(prep(im, self.size)) for im in imgs]
-        return bits_to_text(unhide([self.where[g] for g, _, _ in found], self.L)), found
+        ids = [g for g, _, _ in found]
+        if (text := self.decode(ids)) is not None:
+            return text, found, "verified"
+        # shortcut: repairs one wrong photo, and only among the REPAIR least-confident ones; 2+ would need pairs of tries
+        for p in sorted(range(len(ids)), key=lambda i: found[i][1])[:REPAIR]:
+            for g in self.where:  # an attack can blank a photo completely, so every CID image is a candidate
+                if g != ids[p] and (text := self.decode(ids[:p] + [g] + ids[p + 1:])) is not None:
+                    return text, found, "repaired"
+        return bits_to_text(unhide([self.where[g] for g in ids], self.L)[:-CRC_BITS]), found, "corrupt"
 
 
 if __name__ == "__main__":
@@ -243,5 +260,6 @@ if __name__ == "__main__":
             shutil.copyfile(cis.paths[g], os.path.join(a.out, f"{i:03d}{os.path.splitext(cis.paths[g])[1]}"))
         print(f"{len(ids)} stego images in {a.out} ({repeats} forced repeats)")
     else:
-        text, found = cis.extract([imread(p) for p in list_images(a.folder)])
+        text, _, status = cis.extract([imread(p) for p in list_images(a.folder)])
         print(text)
+        print(f"({status})")

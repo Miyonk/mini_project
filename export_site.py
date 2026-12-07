@@ -39,10 +39,10 @@ if __name__ == "__main__":
     for suite, table in SUITES.items():
         for name, f in table.items():
             got = [f(im) for im in stego]
-            text, found = cis.extract(got)
-            attacks.append(dict(name=name, suite=suite, text=text, found=[g for g, _, _ in found]))
+            text, found, status = cis.extract(got)
+            attacks.append(dict(name=name, suite=suite, text=text, status=status, found=[g for g, _, _ in found]))
             cells += [cell(im) for im in got]
-            print(f"{len(attacks):2d} {'ok ' if text == SAMPLE else 'BAD'} {name}", file=sys.stderr, flush=True)
+            print(f"{len(attacks):2d} {'ok ' if text == SAMPLE else 'BAD'} {status:8} {name}", file=sys.stderr, flush=True)
     sprite(cells, len(ids), f"{OUT}/attacks.jpg")
     data = dict(n=len(cis.paths), L=cis.L, levels=[lv.tolist() for lv in cis.levels], cols=COLS, cell=[W, H],
                 sample=dict(text=SAMPLE, ids=ids), attacks=attacks,
