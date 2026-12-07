@@ -27,8 +27,8 @@ def do_extract(files, attack):
     imgs = [imread(f) for f in files]
     if attack != "None":
         imgs = [ATTACKS[attack](im) for im in imgs]
-    text, _, status = cis.extract(imgs)
-    return [cv2.cvtColor(im, cv2.COLOR_BGR2RGB) for im in imgs], f"{text}\n[{status}]"
+    text, _ = cis.extract(imgs)
+    return [cv2.cvtColor(im, cv2.COLOR_BGR2RGB) for im in imgs], text
 
 
 with gr.Blocks(title="Robust Coverless Steganography") as demo:
