@@ -5,14 +5,38 @@ Black-box: the paper used the Meitu Xiuxiu GUI app, WeChat and Weibo, which cann
 OpenCV approximations of each named effect (Table VI, XVI, XVII). Real black-box tests go through the demo app.
 """
 from functools import reduce
+import hashlib
+import inspect
 import cv2
 import numpy as np
 
 _rng = np.random.default_rng(0)
 
 
+def derive_seed(image_id, attack_name: str, trial: int = 0) -> int:
+    """Derive a cross-process deterministic integer seed from (image_id, attack_name, trial)."""
+    h = hashlib.blake2b(f"{image_id}:{attack_name}:{trial}".encode("utf-8"), digest_size=8)
+    return int.from_bytes(h.digest(), "little")
+
+
+def _call_attack(fn, img, rng: np.random.Generator | None = None):
+    if rng is None:
+        return fn(img)
+    try:
+        sig = inspect.signature(fn)
+        if "rng" in sig.parameters or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        ):
+            return fn(img, rng=rng)
+    except (TypeError, ValueError):
+        pass
+    return fn(img)
+
+
 def chain(*fs):
-    return lambda img: reduce(lambda x, f: f(x), fs, img)
+    def f(img, rng: np.random.Generator | None = None):
+        return reduce(lambda x, fn: _call_attack(fn, x, rng=rng), fs, img)
+    return f
 
 
 def _u8(x):
@@ -21,7 +45,7 @@ def _u8(x):
 
 # ---------- white-box, geometric (Fig. 2b-e) ----------
 def center_crop(r):  # black centered rectangle covering a fraction r of the area
-    def f(img):
+    def f(img, rng: np.random.Generator | None = None):
         h, w = img.shape[:2]
         ch, cw = int(h * r ** .5), int(w * r ** .5)
         out = img.copy()
@@ -31,7 +55,7 @@ def center_crop(r):  # black centered rectangle covering a fraction r of the are
 
 
 def edge_crop(r):  # black border band covering a fraction r of the area
-    def f(img):
+    def f(img, rng: np.random.Generator | None = None):
         h, w = img.shape[:2]
         ih, iw = int(h * (1 - r) ** .5), int(w * (1 - r) ** .5)
         y, x = (h - ih) // 2, (w - iw) // 2
@@ -42,53 +66,75 @@ def edge_crop(r):  # black border band covering a fraction r of the area
 
 
 def rotate(deg):  # counter-clockwise, same canvas, black corners
-    def f(img):
+    def f(img, rng: np.random.Generator | None = None):
         h, w = img.shape[:2]
         return cv2.warpAffine(img, cv2.getRotationMatrix2D((w / 2, h / 2), deg, 1.0), (w, h))
     return f
 
 
 def translate(dx, dy):
-    return lambda img: cv2.warpAffine(img, np.float32([[1, 0, dx], [0, 1, dy]]), img.shape[1::-1])
+    def f(img, rng: np.random.Generator | None = None):
+        return cv2.warpAffine(img, np.float32([[1, 0, dx], [0, 1, dy]]), img.shape[1::-1])
+    return f
 
 
 # ---------- white-box, non-geometric (Fig. 2f-o) ----------
 def jpeg(q):
-    return lambda img: cv2.imdecode(cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, q])[1], cv2.IMREAD_COLOR)
+    def f(img, rng: np.random.Generator | None = None):
+        return cv2.imdecode(cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, q])[1], cv2.IMREAD_COLOR)
+    return f
 
 
 def gauss_noise(var):  # variance on the [0, 1] intensity scale (imnoise / skimage convention)
-    return lambda img: _u8(img + _rng.normal(0, var ** .5 * 255, img.shape))
+    def f(img, rng: np.random.Generator | None = None):
+        gen = _rng if rng is None else rng
+        return _u8(img + gen.normal(0, var ** .5 * 255, img.shape))
+    return f
 
 
 def salt_pepper(density):
-    def f(img):
-        out, m = img.copy(), _rng.random(img.shape[:2])
+    def f(img, rng: np.random.Generator | None = None):
+        gen = _rng if rng is None else rng
+        out, m = img.copy(), gen.random(img.shape[:2])
         out[m < density / 2], out[m > 1 - density / 2] = 0, 255
         return out
     return f
 
 
 def speckle(var):
-    return lambda img: _u8(img * (1 + _rng.normal(0, var ** .5, img.shape)))
+    def f(img, rng: np.random.Generator | None = None):
+        gen = _rng if rng is None else rng
+        return _u8(img * (1 + gen.normal(0, var ** .5, img.shape)))
+    return f
 
 
 def scale(r):
-    return lambda img: cv2.resize(img, None, fx=r, fy=r, interpolation=cv2.INTER_CUBIC)
+    def f(img, rng: np.random.Generator | None = None):
+        return cv2.resize(img, None, fx=r, fy=r, interpolation=cv2.INTER_CUBIC)
+    return f
 
 
 def gamma(g):
     lut = _u8((np.arange(256) / 255) ** g * 255)
-    return lambda img: cv2.LUT(img, lut)
+    def f(img, rng: np.random.Generator | None = None):
+        return cv2.LUT(img, lut)
+    return f
 
 
-def che(img):  # color histogram equalization, per channel
+def che(img, rng: np.random.Generator | None = None):  # color histogram equalization, per channel
     return cv2.merge([cv2.equalizeHist(c) for c in cv2.split(img)])
 
 
-median = lambda img: cv2.medianBlur(img, 3)
-mean = lambda img: cv2.blur(img, (3, 3))
-gauss_filter = lambda img: cv2.GaussianBlur(img, (3, 3), 0)
+def median(img, rng: np.random.Generator | None = None):
+    return cv2.medianBlur(img, 3)
+
+
+def mean(img, rng: np.random.Generator | None = None):
+    return cv2.blur(img, (3, 3))
+
+
+def gauss_filter(img, rng: np.random.Generator | None = None):
+    return cv2.GaussianBlur(img, (3, 3), 0)
 
 
 # ---------- black-box approximations (Fig. 3) ----------
@@ -97,15 +143,15 @@ def _dodge(img):  # classic pencil sketch: gray "color-dodged" by its blurred ne
     return cv2.divide(g, 255 - cv2.GaussianBlur(255 - g, (21, 21), 0), scale=256)
 
 
-def sketch(img):
+def sketch(img, rng: np.random.Generator | None = None):
     return cv2.cvtColor(_dodge(img), cv2.COLOR_GRAY2BGR)
 
 
-def crayon(img):  # pencil lines over washed-out pastel colour
+def crayon(img, rng: np.random.Generator | None = None):  # pencil lines over washed-out pastel colour
     return _u8((255 - (255 - img.astype(np.float32)) * .5) * _dodge(img)[..., None] / 255)
 
 
-def full_color(img):  # strong hue rotation + saturation boost
+def full_color(img, rng: np.random.Generator | None = None):  # strong hue rotation + saturation boost
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV).astype(np.int32)
     hsv[..., 0] = (hsv[..., 0] + 60) % 180
     hsv[..., 1] = np.clip(hsv[..., 1] * 1.8 + 40, 0, 255)
@@ -117,7 +163,7 @@ def _text(img, x, y, color, s):
 
 
 def watermark(corner):  # single-line text watermark in one corner
-    def f(img):
+    def f(img, rng: np.random.Generator | None = None):
         h, w = img.shape[:2]
         s = w / 900
         (tw, th), _ = cv2.getTextSize("Steganography", cv2.FONT_HERSHEY_SIMPLEX, s, max(1, int(2 * s)))
@@ -130,7 +176,7 @@ def watermark(corner):  # single-line text watermark in one corner
 
 
 def tiled(color):  # text repeated over the whole image, semi-transparent
-    def f(img):
+    def f(img, rng: np.random.Generator | None = None):
         h, w = img.shape[:2]
         s, over = w / 700, img.copy()
         for i, y in enumerate(range(20, h, int(40 * s) + 10)):
@@ -140,7 +186,7 @@ def tiled(color):  # text repeated over the whole image, semi-transparent
     return f
 
 
-def stamp_border(img):  # shrink onto white paper with a perforated stamp edge
+def stamp_border(img, rng: np.random.Generator | None = None):  # shrink onto white paper with a perforated stamp edge
     h, w = img.shape[:2]
     out = np.full_like(img, 255)
     m = int(0.07 * min(h, w))
@@ -155,7 +201,7 @@ def stamp_border(img):  # shrink onto white paper with a perforated stamp edge
     return out
 
 
-def folded_border(img):  # paper photo with a bent corner and a fold shadow on white
+def folded_border(img, rng: np.random.Generator | None = None):  # paper photo with a bent corner and a fold shadow on white
     h, w = img.shape[:2]
     src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
     dst = np.float32([[.06 * w, .05 * h], [.95 * w, .03 * h], [.92 * w, .95 * h], [.04 * w, .93 * h]])
@@ -165,7 +211,7 @@ def folded_border(img):  # paper photo with a bent corner and a fold shadow on w
     return _u8(out * shade)
 
 
-def beautify(img):  # skin smoothing + brighter, warmer, more saturated
+def beautify(img, rng: np.random.Generator | None = None):  # skin smoothing + brighter, warmer, more saturated
     out = cv2.bilateralFilter(img, 9, 50, 50)
     hsv = cv2.cvtColor(out, cv2.COLOR_BGR2HSV).astype(np.float32)
     hsv[..., 1] *= 1.15
@@ -175,10 +221,10 @@ def beautify(img):  # skin smoothing + brighter, warmer, more saturated
 
 
 def social(long_side, q):  # platform recompression: downscale to a max size, re-encode JPEG
-    def f(img):
+    def f(img, rng: np.random.Generator | None = None):
         k = long_side / max(img.shape[:2])
         img = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else img
-        return jpeg(q)(img)
+        return jpeg(q)(img, rng=rng)
     return f
 
 
@@ -229,3 +275,22 @@ SOCIAL = {"WeChat (simulated)": social(1080, 75), "Weibo (simulated)": social(69
 
 SUITES = {"white": WHITE, "black": BLACK, "mixed": MIXED, "hybrid": HYBRID, "social": SOCIAL}
 ATTACKS = {**WHITE, **BLACK, **MIXED, **HYBRID, **SOCIAL}
+
+
+def apply_attack(
+    img,
+    attack_name: str,
+    seed: int | None = None,
+    rng: np.random.Generator | None = None,
+    image_id: int | str | None = None,
+    trial: int = 0,
+):
+    """Apply a named attack deterministically when seed or image_id is provided."""
+    if attack_name not in ATTACKS:
+        raise KeyError(f"Unknown attack: {attack_name}")
+    if rng is None:
+        if seed is not None:
+            rng = np.random.default_rng(seed)
+        elif image_id is not None:
+            rng = np.random.default_rng(derive_seed(image_id, attack_name, trial))
+    return ATTACKS[attack_name](img, rng=rng)
